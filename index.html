@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>MINI SPACE SHOOTER</title>
+<title>Space Shooter</title>
 <meta name="claude:search" content="An arcade space shooter. Steer a ship, fire lasers at descending enemies and survive faster waves. Works with keyboard or touch, with synthesized sound.">
 <style>
   :root{color-scheme:dark;--bg:#0d1030;--ink:#eef2ff;--ship:#5ee6d0;--foe:#ff5c8a;--gold:#ffd166}
@@ -13,23 +13,35 @@
   canvas{display:block;width:100%;height:100%;touch-action:none}
   #menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:rgba(13,16,48,.8)}
   #menu[hidden]{display:none}
-  #code{font:16px system-ui,sans-serif;text-align:center;padding:10px;border-radius:8px;border:2px solid var(--gold);background:var(--bg);color:var(--ink);user-select:text;-webkit-user-select:text}
+  #code,#comment{font:16px system-ui,sans-serif;text-align:center;padding:10px;border-radius:8px;border:2px solid var(--gold);background:var(--bg);color:var(--ink);user-select:text;-webkit-user-select:text}
   h1{font-size:clamp(30px,9vw,56px);color:var(--gold)}
   button{font:600 18px system-ui,sans-serif;border:0;border-radius:8px;padding:12px 28px;background:var(--ship);color:var(--bg);cursor:pointer}
   #mute{position:fixed;right:10px;top:calc(env(safe-area-inset-top,0px) + 40px);padding:6px 10px;font-size:14px}
   #weapon{position:fixed;left:10px;top:calc(env(safe-area-inset-top,0px) + 40px);padding:6px 10px;font-size:14px}
+#exit{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 40px);padding:6px 10px;font-size:14px}
+  #emojis{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 80px);white-space:nowrap}
+  #emojis button{padding:4px 8px}
+  #menu{padding:120px 16px 8px;gap:8px;overflow-y:auto;justify-content:safe center}
+  #mode{font:16px system-ui,sans-serif;padding:8px;border-radius:8px;border:2px solid var(--gold);background:var(--bg);color:var(--ink)}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="menu">
   <h1 id="title">MINI SPACE SHOOTER</h1>
-  <p id="info">Arrows or A/D to move, Space to fire, P to pause.<br>On touch screens, drag to move. Holding fires.<br>Catch S for a shield, 3 for triple shot, B for a bomb.<br>Press 1, 2, 3 or tap the arrow button to change arrows.</p>
+  <p id="info">Arrows or A/D to move, Space to fire, P to pause.<br>On touch screens, drag to move. Holding fires.<br>Catch S for a shield, 3 for triple shot, B for a bomb, ♥ for a life, F to freeze, L for a laser.<br>Press 1, 2, 3 or tap the arrow button to change arrows.</p>
   <input id="code" placeholder="Secret code" autocomplete="off" autocapitalize="off" aria-label="Secret code">
+  <select id="mode" aria-label="Difficulty"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Hard</option><option value="3">Impossible</option></select>
   <button id="start">Start game</button>
+  <button id="duo">2 players</button>
+  <input id="comment" placeholder="Write a comment" maxlength="60" aria-label="Comment">
+  <button id="post">Post comment</button>
+  <div id="comments"></div>
 </div>
 <button id="mute">Sound on</button>
 <button id="weapon">Arrow</button>
+<button id="exit">Exit</button>
+<div id="emojis"><button data-e="😀">😀</button> <button data-e="😎">😎</button> <button data-e="😡">😡</button> <button data-e="🔥">🔥</button></div>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -75,13 +87,13 @@ class Entity {
 }
 
 class Player extends Entity {
-  constructor(x, y) { super(x, y, 16); this.cool = 0; this.safe = 0; this.shield = 0; this.triple = 0; }
+  constructor(x, y) { super(x, y, 16); this.cool = 0; this.safe = 0; this.shield = 0; this.triple = 0; this.laser = 0; }
   update(dt, game) {
     const k = game.keys;
     const dir = (k.ArrowRight || k.KeyD ? 1 : 0) - (k.ArrowLeft || k.KeyA ? 1 : 0);
     this.x = clamp(this.x + dir * 420 * dt, 22, game.w - 22);
     this.y = game.h - 90;
-    this.cool -= dt; this.safe -= dt; this.shield -= dt; this.triple -= dt;
+    this.cool -= dt; this.safe -= dt; this.shield -= dt; this.triple -= dt; this.laser -= dt;
     if ((k.Space || game.drag !== null) && this.cool <= 0) {
       for (const vx of this.triple > 0 ? [-160, 0, 160] : [0]) game.bullets.push(new Bullet(this.x, this.y - 22, vx, game.secret ? 3 : game.weapon));
       game.sound.laser();
@@ -91,6 +103,12 @@ class Player extends Entity {
   draw() {
     if (this.safe > 0 && Math.floor(this.safe * 12) % 2) return;
     const { x, y } = this;
+    if (this.laser > 0) {
+      ctx.fillStyle = 'rgba(255,77,240,.6)';
+      ctx.fillRect(x - 9, 0, 18, y - 20);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(x - 3, 0, 6, y - 20);
+    }
     if (this.shield > 0) {
       ctx.strokeStyle = '#7cc4ff'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(x, y, 30, 0, Math.PI * 2); ctx.stroke();
@@ -155,9 +173,23 @@ class Enemy extends Entity {
     this.hp = tough ? 3 : 1;
     const hard = Math.min(game.level, 20);
     this.vy = rand(60, 100) + hard * 14;
+    this.vy *= [.7, 1, 1.3, 1.6][game.mode];
     this.vx = rand(-30, 30) * (1 + hard * .2);
+    this.type = ['fast', 'fast', 'big', 'small', 'normal', 'normal'][Math.floor(Math.random() * 6)];
+    if (this.type === 'fast') { this.r = 14; this.hp = 1; this.vy *= 2.5; }
+    if (this.type === 'big') { this.r = 32; this.hp = 5; this.vy *= .6; }
+    if (this.type === 'small') { this.r = 9; this.hp = 1; }
+    this.look = Math.floor(Math.random() * 25);
+  }
+  makeGiant() {
+    Object.assign(this, { type: 'giant', r: 48, hp: 100, vy: 22, vx: 40 });
   }
   update(dt, game) {
+    this.fire = (this.fire ?? rand(1, 4)) - dt;
+    if (this.fire <= 0 && this.y > 0 && this.y < game.h * .6) {
+      game.shots.push(new Shot(this.x, this.y + this.r, 0, game.mode === 3 ? 1 + Math.floor(Math.random() * 3) : 0));
+      this.fire = rand(3, 5) * [1.8, 1, .75, .55][game.mode];
+    }
     this.x += this.vx * dt; this.y += this.vy * dt;
     if (this.x < this.r || this.x > game.w - this.r) {
       this.vx *= -1;
@@ -166,27 +198,38 @@ class Enemy extends Entity {
   }
   draw() {
     const { x, y, r } = this;
-    ctx.fillStyle = this.hp > 1 ? '#b388ff' : '#ff5c8a';
+    if (this.type === 'fast') {
+      ctx.fillStyle = 'rgba(166,255,77,.4)';
+      ctx.fillRect(x - 8, y - r - 26, 3, 26); ctx.fillRect(x + 5, y - r - 36, 3, 36);
+    }
+    ctx.fillStyle = ['#ff5c8a', '#a6ff4d', '#ff9f1c', '#4cc9f0', '#b388ff'][Math.floor(this.look / 5)];
     ctx.beginPath();
-    ctx.moveTo(x, y + r); ctx.lineTo(x + r, y - r * .5);
-    ctx.lineTo(x, y - r * .2); ctx.lineTo(x - r, y - r * .5);
+    const sides = 3 + this.look % 5;
+    for (let i = 0; i < sides; i++) {
+      const a = Math.PI / 2 + i * Math.PI * 2 / sides;
+      ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    }
     ctx.fill();
+    if (this.type === 'giant') {
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(x - r, y - r - 12, 2 * r * Math.max(0, this.hp) / 100, 6);
+    }
   }
 }
 
 class PowerUp extends Entity {
   constructor(x, y) {
     super(x, y, 15);
-    this.type = ['shield', 'triple', 'bomb'][Math.floor(Math.random() * 3)];
+    this.type = ['shield', 'triple', 'bomb', 'heart', 'freeze', 'laser'][Math.floor(Math.random() * 6)];
   }
   update(dt, game) { this.y += 110 * dt; if (this.y > game.h + 20) this.dead = true; }
   draw() {
-    ctx.fillStyle = { shield: '#7cc4ff', triple: '#ffd166', bomb: '#ff8a4c' }[this.type];
+    ctx.fillStyle = { shield: '#7cc4ff', triple: '#ffd166', bomb: '#ff8a4c', heart: '#ff5c8a', freeze: '#bff4ff', laser: '#ff4df0' }[this.type];
     ctx.beginPath(); ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#0d1030';
     ctx.font = '700 16px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText({ shield: 'S', triple: '3', bomb: 'B' }[this.type], this.x, this.y + 6);
+    ctx.fillText({ shield: 'S', triple: '3', bomb: 'B', heart: '♥', freeze: 'F', laser: 'L' }[this.type], this.x, this.y + 6);
   }
 }
 
@@ -208,12 +251,26 @@ class Particle extends Entity {
 }
 
 class Shot extends Entity {
-  constructor(x, y, vx) { super(x, y, 7); this.vx = vx; }
+  constructor(x, y, vx, kind = 0) { super(x, y, [7, 15, 7, 9][kind]); this.vx = vx; this.kind = kind; }
   update(dt, game) {
-    this.x += this.vx * dt; this.y += 260 * dt;
+    this.x += this.vx * dt; this.y += [260, 220, 500, 360][this.kind] * dt;
     if (this.y > game.h + 20) this.dead = true;
   }
-  draw() { ctx.fillStyle = '#ff8a4c'; ctx.beginPath(); ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2); ctx.fill(); }
+  draw() {
+    const { x, y } = this;
+    const size = this.kind === 1 ? 2.2 : 1;
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(size, size); ctx.translate(-x, -y);
+    if (this.kind === 3) { ctx.shadowColor = '#b14cff'; ctx.shadowBlur = 14; ctx.strokeStyle = '#b14cff'; ctx.lineWidth = 2; }
+    ctx.fillStyle = ['#ff5a1f', '#7cc4ff', '#fff36b', '#000'][this.kind];
+    ctx.beginPath();
+    ctx.moveTo(x, y + 12); ctx.lineTo(x + 7, y - 2);
+    ctx.lineTo(x + rand(-3, 3), y - rand(16, 28)); ctx.lineTo(x - 7, y - 2);
+    ctx.fill();
+    if (this.kind === 3) ctx.stroke();
+    else { ctx.fillStyle = '#ffe08a'; ctx.fillRect(x - 2, y - 4, 4, 12); }
+    ctx.restore();
+  }
 }
 
 class Boss extends Entity {
@@ -227,7 +284,7 @@ class Boss extends Entity {
     this.y = Math.min(150, this.y + 90 * dt);
     this.x = game.w / 2 + Math.sin(this.t * .8) * (game.w / 2 - 70);
     if (this.fire <= 0) {
-      for (const vx of [-120, 0, 120]) game.shots.push(new Shot(this.x, this.y + 40, vx));
+      for (const vx of [-120, 0, 120]) game.shots.push(new Shot(this.x, this.y + 40, vx, game.mode === 3 ? 1 + Math.floor(Math.random() * 3) : 0));
       this.fire = this.hp < this.max / 2 ? .7 : 1.1;
     }
     if (this.gift <= 0) {
@@ -253,6 +310,7 @@ class GameEngine {
     this.keys = {};
     this.drag = null;
     this.weapon = 0;
+    this.turn = 0;
     this.state = 'menu';
     this.best = 0;
     try { this.best = +localStorage.getItem('best') || 0; } catch (e) {}
@@ -265,15 +323,23 @@ class GameEngine {
     requestAnimationFrame(t => this.loop(t));
   }
   reset() {
-    Object.assign(this, { score: 0, lives: 3, level: 1, kills: 0, spawned: 0, timer: 1, banner: 2, bullets: [], enemies: [], particles: [], drops: [], shots: [], boss: null });
+    Object.assign(this, { score: 0, lives: 3, level: 1, kills: 0, spawned: 0, timer: 1, banner: 2, bullets: [], enemies: [], particles: [], drops: [], shots: [], boss: null, freeze: 0 });
     this.player = new Player(this.w / 2, this.h - 90);
   }
-  get quota() { return Math.min(6 + this.level * 4, 40); }
+  get quota() { return 100; }
   end(title) {
     this.state = 'over';
     this.best = Math.max(this.best, this.score);
     try { localStorage.setItem('best', this.best); } catch (e) {}
-    this.menu(title, `Score ${this.score}. Best ${this.best}. Level ${this.level}.`, 'Play again');
+    if (this.turn === 1) {
+      this.first = this.score;
+      this.turn = 2;
+      this.menu('Player 2’s turn', `Player 1 scored ${this.first}.`, 'Start player 2');
+    } else if (this.turn === 2) {
+      this.turn = 0;
+      const result = this.first === this.score ? 'Draw!' : this.first > this.score ? 'Player 1 wins!' : 'Player 2 wins!';
+      this.menu(result, `Player 1: ${this.first}. Player 2: ${this.score}.`, 'Start game');
+    } else this.menu(title, `Score ${this.score}. Best ${this.best}. Level ${this.level}.`, 'Play again');
   }
   fight(dt) {
     if (!this.boss) this.boss = new Boss(this);
@@ -282,13 +348,6 @@ class GameEngine {
     for (const b of this.bullets) {
       if (!b.dead && boss.hits(b)) { b.dead = true; boss.hp -= b.dmg; }
     }
-    for (const s of this.shots) {
-      s.update(dt, this);
-      if (s.dead || !s.hits(p)) continue;
-      s.dead = true;
-      if (this.state === 'play' && p.shield <= 0 && p.safe <= 0) this.damage();
-    }
-    this.shots = this.shots.filter(o => !o.dead);
     if (this.state === 'play' && boss.hp <= 0) {
       this.explode(boss.x, boss.y, '#ffd166');
       this.sound.boom();
@@ -314,7 +373,7 @@ class GameEngine {
   bind() {
     addEventListener('resize', () => this.resize());
     addEventListener('keydown', e => {
-      if (e.target && e.target.id === 'code') return;
+      if (['code', 'comment', 'mode'].includes(e.target?.id)) return;
       this.typed = ((this.typed || '') + String(e.key).toLowerCase()).slice(-7);
       if (this.typed === 'another') this.unlock();
       if (['Space', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -335,10 +394,40 @@ class GameEngine {
     const end = e => { if (this.drag && e.pointerId === this.drag.id) this.drag = null; };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
-    document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+    document.addEventListener('touchmove', e => e.target.closest?.('#menu') || e.preventDefault(), { passive: false });
     document.addEventListener('visibilitychange', () => document.hidden && this.state === 'play' && this.pause());
     $('weapon').onclick = e => { this.setWeapon((this.weapon + 1) % 3); e.target.blur(); };
     $('code').oninput = e => { if (e.target.value.trim().toLowerCase() === 'another') this.unlock(); };
+    $('exit').onclick = e => {
+      e.target.blur();
+      if (this.state === 'menu') return;
+      this.turn = 0;
+      this.state = 'menu';
+      this.menu('MINI SPACE SHOOTER', 'You left the game.', 'Start game');
+    };
+    $('emojis').onclick = e => {
+      const face = e.target.dataset.e;
+      if (!face) return;
+      e.target.blur();
+      if (this.state === 'play') { this.face = face; this.faceTime = 2; }
+      else $('comment').value += face;
+    };
+    let notes = [];
+    try { notes = JSON.parse(localStorage.getItem('comments')) || []; } catch (e) {}
+    const show = () => $('comments').replaceChildren(...notes.map(text => Object.assign(document.createElement('p'), { textContent: text })));
+    $('post').onclick = e => {
+      e.target.blur();
+      const text = $('comment').value.trim();
+      if (!text) return;
+      notes = [text, ...notes].slice(0, 3);
+      $('comment').value = '';
+      try { localStorage.setItem('comments', JSON.stringify(notes)); } catch (e) {}
+      show();
+      this.notes = notes;
+    };
+    show();
+    this.notes = notes;
+    $('duo').onclick = e => { e.target.blur(); this.turn = 1; this.state = 'menu'; this.start(); };
     $('start').onclick = e => { e.target.blur(); this.start(); };
     $('mute').onclick = e => {
       this.sound.muted = !this.sound.muted;
@@ -358,7 +447,10 @@ class GameEngine {
     $('weapon').textContent = ['Arrow', 'Big arrow', 'Angry arrow'][i];
   }
   start() {
-    if (this.state !== 'pause') this.reset();
+    if (this.state !== 'pause') {
+      this.reset();
+      this.mode = +$('mode').value;
+    }
     this.sound.init();
     this.state = 'play';
     $('menu').hidden = true;
@@ -367,6 +459,7 @@ class GameEngine {
     $('title').textContent = title;
     $('info').textContent = info;
     $('start').textContent = label;
+    $('duo').hidden = this.state === 'pause' || this.turn === 2;
     $('menu').hidden = false;
     this.keys = {}; this.drag = null;
   }
@@ -388,11 +481,16 @@ class GameEngine {
     p.update(dt, this);
     this.banner -= dt; this.timer -= dt;
     if (this.level % 10 && this.timer <= 0 && this.spawned < this.quota) {
-      this.enemies.push(new Enemy(this));
+      const enemy = new Enemy(this);
+      if (this.spawned === 49) enemy.makeGiant();
+      this.enemies.push(enemy);
       this.spawned++;
-      this.timer = Math.max(.3, 1.1 - this.level * .08) * rand(.6, 1.4);
+      this.timer = Math.max(.25, .7 - this.level * .04) * rand(.6, 1.4);
     }
-    for (const o of [...this.bullets, ...this.enemies]) o.update(dt, this);
+    this.freeze -= dt;
+    const slow = this.freeze > 0 ? .3 : 1;
+    for (const o of this.bullets) o.update(dt, this);
+    for (const o of this.enemies) o.update(dt * slow, this);
     for (const e of this.enemies) {
       for (const b of this.bullets) {
         if (e.dead || b.dead || b.hit.has(e) || !e.hits(b)) continue;
@@ -405,7 +503,7 @@ class GameEngine {
           this.score += e.r > 20 ? 50 : 10;
           this.explode(e.x, e.y, '#ffd166');
           this.sound.boom();
-          if (Math.random() < .15) this.drops.push(new PowerUp(e.x, e.y));
+          if (Math.random() < .2) this.drops.push(new PowerUp(e.x, e.y));
         }
       }
       if (e.dead) continue;
@@ -422,6 +520,25 @@ class GameEngine {
         if (this.state === 'play' && (crashed || p.safe <= 0)) this.damage();
       }
     }
+    for (const s of this.shots) {
+      s.update(dt * slow, this);
+      if (s.dead || !s.hits(p)) continue;
+      s.dead = true;
+      if (this.state === 'play' && p.shield <= 0 && p.safe <= 0) this.damage();
+    }
+    this.shots = this.shots.filter(o => !o.dead);
+    if (p.laser > 0) {
+      for (const e of this.enemies) {
+        if (e.dead || e.y > p.y || Math.abs(e.x - p.x) > e.r + 9) continue;
+        if (e.type === 'giant' && (e.hp -= 30 * dt) > 0) continue;
+        e.dead = true;
+        this.score += e.r > 20 ? 50 : 10;
+        this.explode(e.x, e.y, '#ff4df0');
+        this.sound.boom();
+      }
+      if (this.boss && Math.abs(this.boss.x - p.x) < this.boss.r) this.boss.hp -= 30 * dt;
+      this.enemies = this.enemies.filter(e => !e.dead);
+    }
     for (const d of this.drops) {
       d.update(dt, this);
       if (this.state !== 'play' || d.dead || !d.hits(p)) continue;
@@ -429,9 +546,13 @@ class GameEngine {
       this.sound.tone(400, 1200, .25, 'sine', .12);
       if (d.type === 'shield') p.shield = 6;
       else if (d.type === 'triple') p.triple = 8;
+      else if (d.type === 'heart') this.lives = Math.min(5, this.lives + 1);
+      else if (d.type === 'freeze') this.freeze = 5;
+      else if (d.type === 'laser') p.laser = 5;
       else {
         for (const e of this.enemies) {
           if (e.dead) continue;
+          if (e.type === 'giant' && (e.hp -= 20) > 0) continue;
           e.dead = true;
           this.kills++;
           this.score += e.r > 20 ? 50 : 10;
@@ -463,12 +584,25 @@ class GameEngine {
     if (this.shake > 0) { this.shake -= dt; ctx.translate(rand(-5, 5), rand(-5, 5)); }
     for (const o of [...this.bullets, ...this.enemies, ...this.drops, ...this.particles, ...this.shots, ...(this.boss ? [this.boss] : [])]) o.draw();
     if (this.state !== 'over') this.player.draw();
+    if (this.state === 'play' && this.faceTime > 0) {
+      this.faceTime -= dt;
+      ctx.font = '30px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(this.face, this.player.x, this.player.y - 36);
+    }
     ctx.restore();
     ctx.fillStyle = '#eef2ff';
     ctx.font = '600 18px system-ui, sans-serif';
     ctx.textAlign = 'left'; ctx.fillText(`Score ${this.score}`, 12, 28);
-    ctx.textAlign = 'center'; ctx.fillText(`Level ${this.level}`, this.w / 2, 28);
+    ctx.textAlign = 'center'; ctx.fillText(`${this.turn ? `P${this.turn}  ` : ''}Level ${this.level}`, this.w / 2, 28);
     ctx.textAlign = 'right'; ctx.fillText('♥'.repeat(Math.max(0, this.lives)), this.w - 12, 28);
+    if (this.state === 'play') {
+      ctx.textAlign = 'left';
+      ctx.font = '14px system-ui, sans-serif';
+      ctx.globalAlpha = .7;
+      (this.notes || []).forEach((text, i) => ctx.fillText(`💬 ${text}`, 12, 150 / this.scale + i * 20, this.w - 24));
+      ctx.globalAlpha = 1;
+    }
     if (this.state === 'play' && this.banner > 0) {
       ctx.textAlign = 'center';
       ctx.font = '700 34px system-ui, sans-serif';
